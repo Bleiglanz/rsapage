@@ -1,3 +1,5 @@
+#![warn(clippy::pedantic)]
+
 mod crypto;
 
 use std::cell::RefCell;
@@ -10,7 +12,10 @@ use rand::Rng;
 use rsa::pkcs8::{DecodePublicKey, EncodePrivateKey, EncodePublicKey, LineEnding};
 use rsa::{RsaPrivateKey, RsaPublicKey};
 
-use crypto::*;
+use crypto::{
+    fingerprint, generate_keypair, hybrid_decrypt, hybrid_encrypt, key_info, sign, verify,
+    AES_KEY_LEN, AES_NONCE_LEN, KEY_BITS,
+};
 
 const MSG_BEGIN: &str = "--- BEGIN ENCRYPTED MESSAGE ---";
 const MSG_END: &str = "--- END ENCRYPTED MESSAGE ---";
@@ -21,9 +26,9 @@ const KEY_END: &str = "--- END SENDER PUBLIC KEY ---";
 const FP_PREFIX: &str = "Fingerprint: ";
 
 thread_local! {
-    static PUB_KEY: RefCell<Option<RsaPublicKey>> = RefCell::new(None);
-    static PRIV_KEY: RefCell<Option<RsaPrivateKey>> = RefCell::new(None);
-    static PUB_PEM: RefCell<String> = RefCell::new(String::new());
+    static PUB_KEY: RefCell<Option<RsaPublicKey>> = const { RefCell::new(None) };
+    static PRIV_KEY: RefCell<Option<RsaPrivateKey>> = const { RefCell::new(None) };
+    static PUB_PEM: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 fn doc() -> web_sys::Document {
@@ -198,7 +203,7 @@ fn generate_keys_ui(passphrase: &str) {
     let info = key_info(&priv_key);
 
     set_text("pubkey", &pub_pem);
-    set_text("privkey", &priv_pem.to_string());
+    set_text("privkey", priv_pem.as_ref());
     set_text("info", &info);
     set_text("fingerprint", &fp);
 
@@ -361,17 +366,14 @@ fn process_received() {
         };
 
         match hybrid_decrypt(priv_key, &ciphertext_raw) {
-            Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(s) => {
-                    set_textarea("received-decrypted", &s);
-                    status_lines.push(format!("Decryption: OK ({} bytes)", s.len()));
-                    // Enable reply: fill recipient pubkey with sender's key
-                    doc().get_element_by_id("reply-btn").unwrap().class_list().remove_1("d-none").unwrap();
-                }
-                Err(_) => {
-                    set_textarea("received-decrypted", "(decrypted binary data)");
-                    status_lines.push("Decryption: OK (binary)".to_string());
-                }
+            Ok(bytes) => if let Ok(s) = String::from_utf8(bytes) {
+                set_textarea("received-decrypted", &s);
+                status_lines.push(format!("Decryption: OK ({} bytes)", s.len()));
+                // Enable reply: fill recipient pubkey with sender's key
+                doc().get_element_by_id("reply-btn").unwrap().class_list().remove_1("d-none").unwrap();
+            } else {
+                set_textarea("received-decrypted", "(decrypted binary data)");
+                status_lines.push("Decryption: OK (binary)".to_string());
             },
             Err(e) => {
                 set_textarea("received-decrypted", "");
@@ -392,6 +394,7 @@ fn reply_to_sender() {
     set_text("send-info", "Recipient set to sender's public key. Write your reply above.");
 }
 
+#[allow(clippy::missing_panics_doc)]
 #[wasm_bindgen(start)]
 pub fn main() {
     let document = doc();

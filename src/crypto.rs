@@ -1,7 +1,6 @@
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use argon2::{Algorithm, Argon2, Params, Version};
-use base64::prelude::*;
 
 use rsa::pkcs8::EncodePublicKey;
 use rsa::pss::{SigningKey, VerifyingKey};
@@ -129,10 +128,15 @@ pub fn hybrid_decrypt(priv_key: &RsaPrivateKey, data: &[u8]) -> Result<Vec<u8>, 
             or the data is corrupt (authentication tag mismatch).".to_string())
 }
 
+#[cfg(test)]
+use base64::prelude::*;
+
+#[cfg(test)]
 pub fn hybrid_encrypt_b64(pub_key: &RsaPublicKey, plaintext: &[u8]) -> String {
     BASE64_STANDARD.encode(hybrid_encrypt(pub_key, plaintext))
 }
 
+#[cfg(test)]
 pub fn hybrid_decrypt_b64(priv_key: &RsaPrivateKey, b64: &str) -> Result<Vec<u8>, String> {
     let data = BASE64_STANDARD
         .decode(b64.trim())
@@ -144,7 +148,7 @@ pub fn key_info(priv_key: &RsaPrivateKey) -> String {
     let pub_key = priv_key.to_public_key();
     let n = pub_key.n();
     let e = pub_key.e();
-    let n_bytes = (n.bits() + 7) / 8;
+    let n_bytes = n.bits().div_ceil(8);
     let fp = fingerprint(&pub_key);
     format!(
         "Algorithm: RSA-OAEP-SHA256 + AES-256-GCM (hybrid encryption)\n\
