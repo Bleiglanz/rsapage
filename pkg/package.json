@@ -1,0 +1,15 @@
+{
+  "name": "rsapage",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "rsapage_bg.wasm",
+    "rsapage.js",
+    "rsapage.d.ts"
+  ],
+  "main": "rsapage.js",
+  "types": "rsapage.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
