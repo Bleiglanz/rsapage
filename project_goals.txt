@@ -1,0 +1,75 @@
+uppress a lint only when unavoidable; use `#[allow]` on the smallest scope with a `// ALLOW: ...` comment explaining why.
+
+## Error Handling
+
+- No `.unwrap()` or `.expect()` in library code — propagate with `?`
+- `.expect()` is only permitted in `main()`, `#[cfg(test)]`, and `build.rs`
+- Use typed `Error` enums with `thiserror`; one variant per distinct failure mode
+- All fallible public functions return `Result<T, E>`, never `Option` when the reason matters
+
+## Types & API Design
+
+- Owned types in public APIs; borrow internally
+- Use the newtype pattern to enforce invariants (validated at construction)
+- Derive `Debug`, `Clone`, `PartialEq`, `Eq`, `Hash`, `Display`, `Default` as appropriate; do not derive `Copy` for heap-allocating types
+- Prefer `impl Trait` in argument position over generics for single trait bounds
+- Use enums instead of boolean parameters
+
+## Security Rules
+
+- **Parse, don't validate**: use the type system to make invalid states unrepresentable
+- **No panics in production paths**: `panic!`, `unreachable!()`, `todo!()`, `unimplemented!()` must not appear outside tests/main
+- **Serde**: apply `#[serde(deny_unknown_fields)]` to all `Deserialize` structs for external data; validate in `TryFrom` or `#[serde(try_from)]`
+- **Cryptography**: never implement primitives; use `ring`, `rustls`, `argon2`, `chacha20poly1305`
+- **Secrets**: wrap in `secrecy::Secret<T>` / use `zeroize`; never log or `Debug`-print
+- **Integer arithmetic**: prefer `checked_add`, `saturating_mul` for values without statically obvious bounds
+- **Paths**: use `std::path::Path::join` with path-traversal validation; never string-concatenate untrusted input
+- **Env vars**: parse immediately into typed values; never carry `OsString`/`String` through the app
+- Mark security-sensitive code with `// SECURITY:` comments describing the threat model
+
+## `unsafe` Code
+
+`#![forbid(unsafe_code)]` is set at crate level. To introduce `unsafe`:
+1. Replace `forbid` with `deny` at crate root; scope `#[allow(unsafe_code)]` to the single module
+2. Add a `// SAFETY:` comment above every `unsafe` block naming every invariant and why it holds
+3. Add a miri test: `cargo +nightly miri test`
+
+## Testing
+
+- Every public function: at least one test
+- Every `Err` variant of a public `Result`-returning function: a test that triggers it
+- Unit tests in the same file as the code (`mod tests { use super::*; ... }`)
+- Integration tests in `tests/`
+- Property-based tests (`proptest`, `quickcheck`) encouraged for parsing and arithmetic
+- Use `-> Result<(), Box<dyn Error>>` as test return type (not `unwrap`/`expect`) so failures surface clearly
+
+## Documentation
+
+- Every public item must have a doc comment answering: what it does, when it fails, non-obvious constraints
+- Include `# Example`, `# Errors` sections for non-trivial public functions
+- Every non-trivially-named module needs a `//! ...` inner doc comment
+- Inline `//` comments explain *why*, not *what*
+
+## Style
+
+- Line length: 100 characters
+- Imports: `std` → external crates → internal, separated by blank lines
+- Naming: `snake_case` functions/variables, `PascalCase` types, `SCREAMING_SNAKE_CASE` constants
+- Trailing commas in all multi-line lists, match arms, and argument lists
+- No explicit `return` at end of function body unless needed for clarity
+
+## Dependencies
+
+- Prefer `std` over external crates for simple tasks
+- Check new dependencies with `cargo deny` before adding
+- Justify non-trivial dependencies in doc comments or `Cargo.toml` inline comments
+- Avoid unsafe-heavy crates unless widely audited and no safe alternative exists
+- Pin versions tightly: prefer `"^1.2"` over `"*"`
+
+## Memory & Concurrency
+
+- Prefer stack allocation; profile before reaching for the heap
+- `Arc<RwLock<T>>` for shared mutable state with frequent reads; `Arc<Mutex<T>>` otherwise
+- Never hold a lock while calling external functions
+- Prefer structured concurrency (`tokio::join!`, `std::thread::scope`, `rayon`) over detached spawning
+- Never clone to satisfy the borrow checker — restructure ownership instead

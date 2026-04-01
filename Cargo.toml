@@ -1,0 +1,37 @@
+[package]
+name = "rsapage"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+aes-gcm = "0.10.3"
+argon2 = "0.5"
+base64 = "0.22.1"
+getrandom = { version = "0.2", features = ["js"] }
+rand = "0.8"
+rand_chacha = "0.3"
+rsa = { version = "0.9.10", features = ["pem", "getrandom"] }
+sha2 = "0.10"
+signature = "2.2.0"
+wasm-bindgen = "0.2"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "Clipboard",
+    "Document",
+    "DomTokenList",
+    "Element",
+    "HtmlElement",
+    "HtmlInputElement",
+    "EventTarget",
+    "Event",
+    "InputEvent",
+    "HtmlTextAreaElement",
+    "KeyboardEvent",
+    "Navigator",
+    "Window",
+]

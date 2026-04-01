@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSA Page</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; color: #212529; line-height: 1.5; }
+        .container { max-width: 100%; margin: 0 auto; padding: 0 2rem; }
+        .row { display: flex; flex-wrap: wrap; margin: 0 -12px; }
+        .col-left, .col-right { flex: 0 0 50%; max-width: 50%; padding: 0 12px; }
+        @media (max-width: 767px) { .col-left, .col-right { flex: 0 0 100%; max-width: 100%; } }
+        .d-none { display: none !important; }
+        .my-4 { margin-top: 1.5rem; margin-bottom: 1.5rem; }
+        .mb-2 { margin-bottom: 0.5rem; }
+        .mb-3 { margin-bottom: 1rem; }
+        .mb-4 { margin-bottom: 1.5rem; }
+        nav { background: #212529; padding: 0.75rem 0; }
+        nav .navbar-brand { color: #fff; font-size: 1.25rem; font-weight: 600; text-decoration: none; }
+        h3 { font-size: 1.1rem; margin: 0.75rem 0 0.4rem; }
+        hr { border: none; border-top: 1px solid #dee2e6; margin: 1.5rem 0; }
+        .text-muted { color: #6c757d; font-size: 0.9em; }
+        .input-group { display: flex; }
+        .input-group input { flex: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+        .input-group .btn { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+        input, textarea {
+            display: block; width: 100%; padding: 0.4rem 0.75rem;
+            font-size: 0.95rem; line-height: 1.5;
+            border: 1px solid #ced4da; border-radius: 4px;
+            font-family: inherit; color: #212529; background: #fff;
+        }
+        input:focus, textarea:focus { outline: none; border-color: #86b7fe; box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
+        textarea[readonly] { background: #f8f9fa; }
+        .btn {
+            display: inline-block; padding: 0.4rem 1rem;
+            font-size: 0.95rem; font-weight: 500; line-height: 1.5;
+            border: none; border-radius: 4px; cursor: pointer;
+            color: #fff; text-decoration: none;
+        }
+        .btn:hover { filter: brightness(0.9); }
+        .btn-primary { background: #0d6efd; }
+        .btn-success { background: #198754; }
+        .btn-warning { background: #ffc107; color: #000; }
+        .btn-secondary { background: #6c757d; }
+        .btn-info { background: #0dcaf0; color: #000; }
+        .mono { white-space: pre-wrap; word-break: break-all; font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.82em; }
+        .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    </style>
+</head>
+<body>
+<nav>
+    <div class="container">
+        <a class="navbar-brand" href="#">RSA Page</a>
+        <span style="color:#6c757d; font-size:0.8rem; margin-left:1rem;">passphrase lost? ... may brute force help you</span>
+    </div>
+</nav>
+<div class="container my-4">
+    <div class="input-group mb-2">
+        <input id="input" type="password" minlength="12" placeholder="Enter passphrase (6+ random words)...">
+        <button id="compute" class="btn btn-primary">Compute key-pair</button>
+        <button id="compute-random" class="btn btn-secondary" style="border-top-left-radius:0;border-bottom-left-radius:0;margin-left:1px;">Random key-pair</button>
+    </div>
+    <p class="text-muted mb-2">Use at least 6 random words, e.g. <em id="example-passphrase"></em></p>
+    <p style="color:#dc3545; font-size:0.85em; margin-bottom:1rem;">
+        Honest warning: Your key pair is only as strong as your passphrase &mdash; a weak one can be brute-forced
+        even with Argon2. There is no forward secrecy: if your passphrase leaks, all past messages are
+        compromised. The first key exchange is vulnerable to man-in-the-middle unless you verify fingerprints
+        out-of-band (e.g. phone call). This page has no server, but whoever hosts it could modify the code
+        to steal keys. This is a learning tool, not a substitute for Signal or PGP.
+    </p>
+
+    <div class="row">
+        <!-- LEFT COLUMN: your identity + keys -->
+        <div class="col-left">
+            <h3>Your keys</h3>
+            <p class="text-muted">Your key pair is derived from the passphrase. Same passphrase = same keys, always. Share your public key with anyone who wants to send you encrypted messages.</p>
+            <h3>Fingerprint</h3>
+            <p id="fingerprint" class="mono" style="font-size:0.95em; font-weight:600;"></p>
+            <h3>Public Key</h3>
+            <p id="pubkey" class="mono"></p>
+            <h3>Private Key</h3>
+            <p id="privkey" class="mono"></p>
+            <h3>Key Info</h3>
+            <p id="info" class="mono"></p>
+        </div>
+
+        <!-- RIGHT COLUMN: compose & inbox -->
+        <div class="col-right">
+            <div id="email-panel" class="d-none">
+                <!-- COMPOSE -->
+                <h3>Compose</h3>
+                <p class="text-muted">To send an encrypted message, you need the recipient's public key first. Ask them to share it with you. Paste it below, write your message, and hit Send.</p>
+                <textarea id="recipient-pubkey" rows="4" placeholder="Paste recipient's PEM public key..."></textarea>
+                <textarea id="plaintext" rows="4" class="mb-2" placeholder="Write your message..."></textarea>
+                <div class="btn-row mb-3">
+                    <button id="send-btn" class="btn btn-success">Send</button>
+                </div>
+                <h3>Email to send</h3>
+                <p class="text-muted">Copy this and send it to the recipient.</p>
+                <textarea id="email-sent" rows="10" readonly></textarea>
+                <div class="btn-row mb-3">
+                    <button id="copy-sent-btn" class="btn btn-secondary">Copy to clipboard</button>
+                </div>
+                <p id="send-info" class="mono"></p>
+
+                <hr>
+
+                <!-- INBOX -->
+                <h3>Inbox</h3>
+                <p class="text-muted">Paste a received message below. It will be decrypted with your private key and the sender's signature verified. The sender's public key is extracted automatically for replying.</p>
+                <textarea id="email-received" rows="10" placeholder="Paste received message here..."></textarea>
+                <div class="btn-row mb-3">
+                    <button id="process-received-btn" class="btn btn-info">Process</button>
+                </div>
+                <h3>Status</h3>
+                <p id="received-status" class="mono"></p>
+                <h3>Decrypted message</h3>
+                <textarea id="received-decrypted" rows="4" readonly></textarea>
+                <h3>Sender's public key</h3>
+                <textarea id="received-pubkey" rows="4" readonly></textarea>
+                <div class="btn-row mb-3">
+                    <button id="reply-btn" class="btn btn-success d-none">Reply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+    <script type="module">
+        import init from './pkg/rsapage.js';
+        await init();
+    </script>
+</body>
+</html>
